@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Talent vs Luck — 交互式仿真</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a2332;
+    --panel-2: #243044;
+    --text: #e6edf3;
+    --text-dim: #8b98a5;
+    --accent: #4fc3f7;
+    --good: #66bb6a;
+    --bad: #ef5350;
+    --warn: #ffa726;
+    --border: #2d3a4f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    background: var(--bg); color: var(--text);
+    height: 100vh; overflow: hidden;
+    font-size: 13px;
+  }
+  #app {
+    display: grid;
+    grid-template-columns: 270px 1fr 380px;
+    grid-template-rows: 50px 1fr;
+    height: 100vh;
+    gap: 1px;
+    background: var(--border);
+  }
+  header {
+    grid-column: 1 / -1;
+    background: var(--panel);
+    padding: 0 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-size: 14px; font-weight: 600;
+  }
+  header .subtitle {
+    color: var(--text-dim); font-size: 12px; margin-left: 8px;
+  }
+  header .step-info {
+    display: flex; gap: 16px; align-items: center;
+    color: var(--text-dim); font-family: 'SF Mono', Monaco, monospace;
+    font-size: 12px;
+  }
+  header .step-info .num { color: var(--accent); font-weight: 600; }
+
+  /* 左侧参数面板 */
+  #controls {
+    background: var(--panel);
+    padding: 14px 14px 80px;
+    overflow-y: auto;
+  }
+  #controls h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--text-dim); margin: 14px 0 8px;
+    border-bottom: 1px solid var(--border); padding-bottom: 4px;
+  }
+  #controls h2:first-child { margin-top: 0; }
+  .param {
+    margin-bottom: 10px;
+  }
+  .param label {
+    display: flex; justify-content: space-between;
+    font-size: 12px; margin-bottom: 4px;
+  }
+  .param label .name { color: var(--text); }
+  .param label .val { color: var(--accent); font-family: 'SF Mono', Monaco, monospace; }
+  .param input[type=range] {
+    width: 100%; cursor: pointer;
+    height: 4px; -webkit-appearance: none;
+    background: var(--panel-2); border-radius: 2px;
+  }
+  .param input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    background: var(--accent); border-radius: 50%; cursor: pointer;
+  }
+  .param input[type=range]:disabled {
+    opacity: 0.4; cursor: not-allowed;
+  }
+
+  .buttons {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    margin-top: 12px;
+  }
+  .buttons.full { grid-template-columns: 1fr; }
+  button {
+    padding: 8px 12px; border: none; border-radius: 4px;
+    background: var(--panel-2); color: var(--text); cursor: pointer;
+    font-size: 12px; font-weight: 500;
+    transition: background 0.15s;
+  }
+  button:hover { background: #2f3e58; }
+  button.primary { background: var(--accent); color: #001019; }
+  button.primary:hover { background: #6fd0fb; }
+  button.warn { background: var(--warn); color: #2a1800; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* 中间世界 canvas */
+  #world-wrap {
+    background: var(--bg);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 12px;
+    overflow: hidden;
+  }
+  #world {
+    background: #06090d;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    image-rendering: pixelated;
+  }
+  #world-legend {
+    margin-top: 10px;
+    display: flex; gap: 20px;
+    color: var(--text-dim); font-size: 11px;
+  }
+  #world-legend .item { display: flex; align-items: center; gap: 6px; }
+  #world-legend .swatch {
+    width: 10px; height: 10px; border-radius: 50%;
+  }
+
+  /* 右侧统计面板 */
+  #stats {
+    background: var(--panel);
+    padding: 14px;
+    overflow-y: auto;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .stat-card {
+    background: var(--panel-2);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .stat-card h3 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--text-dim); margin-bottom: 6px; font-weight: 600;
+  }
+  .stat-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px;
+  }
+  .stat-grid .row { display: flex; justify-content: space-between; }
+  .stat-grid .row .k { color: var(--text-dim); font-size: 11px; }
+  .stat-grid .row .v { color: var(--text); font-family: 'SF Mono', Monaco, monospace; font-size: 12px; font-weight: 600; }
+  .stat-grid .row .v.accent { color: var(--accent); }
+  .stat-grid .row .v.good { color: var(--good); }
+  .stat-grid .row .v.bad { color: var(--bad); }
+
+  canvas.chart {
+    display: block; width: 100%;
+    background: #06090d;
+    border-radius: 4px;
+  }
+
+  /* 状态指示 */
+  .status-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text-dim); margin-right: 6px;
+  }
+  .status-dot.running { background: var(--good); animation: pulse 1.2s infinite; }
+  .status-dot.paused { background: var(--warn); }
+  .status-dot.done { background: var(--accent); }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .footer-note {
+    color: var(--text-dim); font-size: 11px; line-height: 1.5;
+    margin-top: 10px; padding: 8px;
+    background: var(--panel-2); border-radius: 4px;
+  }
+  .footer-note code {
+    color: var(--accent); font-size: 10px;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div>
+      <h1>🎲 Talent vs Luck</h1>
+      <span class="subtitle">Pluchino, Biondo, Rapisarda (2018) — 交互式复现</span>
+    </div>
+    <div class="step-info">
+      <span><span class="status-dot" id="status-dot"></span><span id="status-text">就绪</span></span>
+      <span>步数 <span class="num" id="step-num">0</span> / <span id="step-total">80</span></span>
+      <span>年龄 <span class="num" id="age-num">20.0</span></span>
+      <span>FPS <span class="num" id="fps-num">—</span></span>
+    </div>
+  </header>
+
+  <aside id="controls">
+    <h2>人口</h2>
+    <div class="param">
+      <label><span class="name">N（agent 数）</span><span class="val" id="N-val">300</span></label>
+      <input type="range" id="N" min="50" max="2000" step="50" value="300">
+    </div>
+    <div class="param">
+      <label><span class="name">天赋均值 μ_T</span><span class="val" id="muT-val">0.60</span></label>
+      <input type="range" id="muT" min="0.30" max="0.90" step="0.01" value="0.60">
+    </div>
+    <div class="param">
+      <label><span class="name">天赋标准差 σ_T</span><span class="val" id="sigmaT-val">0.10</span></label>
+      <input type="range" id="sigmaT" min="0.03" max="0.30" step="0.01" value="0.10">
+    </div>
+    <div class="param">
+      <label><span class="name">初始资本 C₀</span><span class="val" id="C0-val">10</span></label>
+      <input type="range" id="C0" min="1" max="100" step="1" value="10">
+    </div>
+
+    <h2>事件</h2>
+    <div class="param">
+      <label><span class="name">N_E（事件数）</span><span class="val" id="NE-val">150</span></label>
+      <input type="range" id="NE" min="20" max="1000" step="10" value="150">
+    </div>
+    <div class="param">
+      <label><span class="name">好运占比 p_L</span><span class="val" id="pL-val">0.50</span></label>
+      <input type="range" id="pL" min="0.00" max="1.00" step="0.01" value="0.50">
+    </div>
+
+    <h2>仿真</h2>
+    <div class="param">
+      <label><span class="name">总步数（40 年=80）</span><span class="val" id="iters-val">80</span></label>
+      <input type="range" id="iters" min="20" max="200" step="10" value="80">
+    </div>
+    <div class="param">
+      <label><span class="name">速度（步/秒）</span><span class="val" id="speed-val">10</span></label>
+      <input type="range" id="speed" min="1" max="60" step="1" value="10">
+    </div>
+
+    <div class="buttons">
+      <button class="primary" id="btn-play">▶ 开始</button>
+      <button id="btn-step">单步 →</button>
+    </div>
+    <div class="buttons">
+      <button id="btn-reset">重置</button>
+      <button class="warn" id="btn-fast">跳到末尾 ⏭</button>
+    </div>
+    <div class="buttons full">
+      <button id="btn-mc">蒙特卡洛 100 次</button>
+    </div>
+
+    <div class="footer-note">
+      <strong>规则</strong>（论文 §2）：每步事件随机走 2 patch；如果有<span style="color:var(--good)">好运</span>事件碰到 agent，agent 以概率 T 让资本翻倍；如有<span style="color:var(--bad)">坏运</span>，资本无条件折半。<br>
+      <strong>看点</strong>：等到第 80 步，看登顶的是谁。
+    </div>
+  </aside>
+
+  <main id="world-wrap">
+    <canvas id="world" width="640" height="640"></canvas>
+    <div id="world-legend">
+      <div class="item">
+        Talent
+        <div class="swatch" style="background:#f5f5f5;border-radius:0"></div>低
+        <div class="swatch" style="background:#ffd71e;border-radius:0"></div>中
+        <div class="swatch" style="background:#46a5ff;border-radius:0"></div>高
+        <span style="opacity:0.6;margin-left:4px">（亮度=资本）</span>
+      </div>
+      <div class="item"><div class="swatch" style="background:#66bb6a"></div>好运事件</div>
+      <div class="item"><div class="swatch" style="background:#ef5350"></div>坏运事件</div>
+      <div class="item"><div class="swatch" style="background:transparent;border:2px solid #ffa726;box-sizing:border-box"></div>当前最佳者</div>
+    </div>
+  </main>
+
+  <aside id="stats">
+    <div class="stat-card">
+      <h3>实时指标</h3>
+      <div class="stat-grid">
+        <div class="row"><span class="k">最佳 talent</span><span class="v accent" id="m-best-t">—</span></div>
+        <div class="row"><span class="k">最佳 capital</span><span class="v accent" id="m-best-c">—</span></div>
+        <div class="row"><span class="k">最有天赋 T</span><span class="v" id="m-mt-t">—</span></div>
+        <div class="row"><span class="k">其 capital</span><span class="v" id="m-mt-c">—</span></div>
+        <div class="row"><span class="k">top 20% 占</span><span class="v" id="m-pareto">—</span></div>
+        <div class="row"><span class="k">资本中位数</span><span class="v" id="m-median">—</span></div>
+        <div class="row"><span class="k">破产 (C&lt;1)</span><span class="v bad" id="m-broke">—</span></div>
+        <div class="row"><span class="k">致富 (C&gt;100)</span><span class="v good" id="m-rich">—</span></div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <h3>初始天赋分布（全程不变）</h3>
+      <canvas class="chart" id="chart-talent" width="700" height="160"></canvas>
+    </div>
+
+    <div class="stat-card">
+      <h3>资本分布（横轴 log，纵轴线性人数）</h3>
+      <canvas class="chart" id="chart-hist" width="700" height="180"></canvas>
+    </div>
+
+    <div class="stat-card">
+      <h3>Talent vs Capital</h3>
+      <canvas class="chart" id="chart-scatter" width="700" height="220"></canvas>
+    </div>
+
+    <div class="stat-card" id="mc-card" style="display:none">
+      <h3>蒙特卡洛 100 runs</h3>
+      <div class="stat-grid">
+        <div class="row"><span class="k">μ(T_best)</span><span class="v accent" id="mc-mu">—</span></div>
+        <div class="row"><span class="k">σ(T_best)</span><span class="v accent" id="mc-sigma">—</span></div>
+        <div class="row"><span class="k">论文值</span><span class="v">0.667 / 0.090</span></div>
+        <div class="row"><span class="k">P(T&gt;0.8 登顶)</span><span class="v" id="mc-frac">—</span></div>
+      </div>
+      <canvas class="chart" id="chart-mc" width="700" height="170" style="margin-top:8px"></canvas>
+    </div>
+  </aside>
+</div>
+
+<script>
+// ============================================================
+//  Talent vs Luck — 仿真核心（移植自 Python simulator.py）
+// ============================================================
+const WORLD = 201;          // patch 数（与论文一致）
+const STEP = 2;             // 事件每步走 2 patch
+const RADIUS = 1;           // 相遇半径
+const RADIUS2 = RADIUS * RADIUS;
+
+// Box-Muller 正态采样
+function randn(rng) {
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function truncNormal(mu, sigma, lo, hi, rng) {
+  for (let i = 0; i < 50; i++) {
+    const x = mu + sigma * randn(rng);
+    if (x >= lo && x <= hi) return x;
+  }
+  return Math.min(hi, Math.max(lo, mu));
+}
+// 简单 PRNG（mulberry32），可重复
+function mulberry32(seed) {
+  let s = seed >>> 0;
+  return function() {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+class Sim {
+  constructor(cfg) {
+    this.cfg = cfg;
+    this.reset();
+  }
+  reset() {
+    const { N, NE, muT, sigmaT, C0, pL, seed } = this.cfg;
+    const rng = mulberry32(seed || 12345);
+    this.rng = rng;
+
+    // agents
+    this.ax = new Float32Array(N);
+    this.ay = new Float32Array(N);
+    this.talent = new Float32Array(N);
+    this.capital = new Float32Array(N);
+    this.lucky = new Int32Array(N);
+    this.unlucky = new Int32Array(N);
+    for (let i = 0; i < N; i++) {
+      this.ax[i] = Math.floor(rng() * WORLD);
+      this.ay[i] = Math.floor(rng() * WORLD);
+      this.talent[i] = truncNormal(muT, sigmaT, 0, 1, rng);
+      this.capital[i] = C0;
+    }
+
+    // events
+    this.ex = new Float32Array(NE);
+    this.ey = new Float32Array(NE);
+    this.ekind = new Int8Array(NE);  // 1 lucky, -1 unlucky
+    const nLucky = Math.round(NE * pL);
+    for (let i = 0; i < NE; i++) {
+      this.ex[i] = rng() * WORLD;
+      this.ey[i] = rng() * WORLD;
+      this.ekind[i] = i < nLucky ? 1 : -1;
+    }
+    // shuffle kinds
+    for (let i = NE - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [this.ekind[i], this.ekind[j]] = [this.ekind[j], this.ekind[i]];
+    }
+
+    this.step = 0;
+  }
+
+  // 一步演化（与 Python 的同步更新一致）
+  tick() {
+    const { N, NE } = this.cfg;
+    const rng = this.rng;
+
+    // 1. 事件随机游走
+    for (let j = 0; j < NE; j++) {
+      const a = rng() * Math.PI * 2;
+      let x = this.ex[j] + STEP * Math.cos(a);
+      let y = this.ey[j] + STEP * Math.sin(a);
+      // 周期边界
+      x = ((x % WORLD) + WORLD) % WORLD;
+      y = ((y % WORLD) + WORLD) % WORLD;
+      this.ex[j] = x;
+      this.ey[j] = y;
+    }
+
+    // 2. 相遇判定：对每个 agent 检查是否被事件碰到
+    //    naive O(N*NE) — 但典型 N=300, NE=150 = 45K 在 60fps 完全 ok
+    const hitL = new Uint8Array(N);
+    const hitU = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      const xi = this.ax[i], yi = this.ay[i];
+      let l = 0, u = 0;
+      for (let j = 0; j < NE; j++) {
+        let dx = Math.abs(this.ex[j] - xi);
+        let dy = Math.abs(this.ey[j] - yi);
+        if (dx > WORLD / 2) dx = WORLD - dx;
+        if (dy > WORLD / 2) dy = WORLD - dy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= RADIUS2) {
+          if (this.ekind[j] === 1) l++; else u++;
+        }
+      }
+      hitL[i] = l;
+      hitU[i] = u;
+      this.lucky[i] += l;
+      this.unlucky[i] += u;
+    }
+
+    // 3. 资本更新（先坏运再好运）
+    for (let i = 0; i < N; i++) {
+      if (hitU[i] > 0) this.capital[i] *= 0.5;
+      if (hitL[i] > 0) {
+        if (rng() < this.talent[i]) this.capital[i] *= 2;
+      }
+    }
+
+    this.step++;
+  }
+
+  bestIdx() {
+    let bi = 0, bc = -Infinity;
+    for (let i = 0; i < this.cfg.N; i++) {
+      if (this.capital[i] > bc) { bc = this.capital[i]; bi = i; }
+    }
+    return bi;
+  }
+  mostTalentedIdx() {
+    let bi = 0, bt = -Infinity;
+    for (let i = 0; i < this.cfg.N; i++) {
+      if (this.talent[i] > bt) { bt = this.talent[i]; bi = i; }
+    }
+    return bi;
+  }
+}
+
+// ============================================================
+//  渲染层
+// ============================================================
+const $ = id => document.getElementById(id);
+const worldCv = $('world');
+const wctx = worldCv.getContext('2d');
+const histCv = $('chart-hist');
+const hctx = histCv.getContext('2d');
+const scatCv = $('chart-scatter');
+const sctx = scatCv.getContext('2d');
+const mcCv = $('chart-mc');
+const mctx = mcCv.getContext('2d');
+const talentCv = $('chart-talent');
+const tctx = talentCv.getContext('2d');
+
+function resizeCharts() {
+  for (const cv of [histCv, scatCv, mcCv, talentCv]) {
+    const r = cv.getBoundingClientRect();
+    if (r.width > 0) {
+      cv.width = Math.floor(r.width * devicePixelRatio);
+      cv.height = Math.floor(parseInt(getComputedStyle(cv).height) * devicePixelRatio);
+    }
+  }
+}
+window.addEventListener('resize', () => { resizeCharts(); render(); });
+
+function getCfg() {
+  return {
+    N: +$('N').value,
+    NE: +$('NE').value,
+    muT: +$('muT').value,
+    sigmaT: +$('sigmaT').value,
+    C0: +$('C0').value,
+    pL: +$('pL').value,
+    iters: +$('iters').value,
+    seed: 20260504,
+  };
+}
+
+let sim = new Sim(getCfg());
+let playing = false;
+let speed = 10;
+let lastTickTs = 0;
+let frameCount = 0, lastFpsTs = performance.now(), fps = 0;
+
+function setStatus(state) {
+  const dot = $('status-dot'), txt = $('status-text');
+  dot.className = 'status-dot ' + state;
+  txt.textContent = { running: '运行中', paused: '已暂停', done: '已完成', '': '就绪' }[state] || '就绪';
+}
+
+function syncSliderLabels() {
+  $('N-val').textContent = $('N').value;
+  $('muT-val').textContent = (+$('muT').value).toFixed(2);
+  $('sigmaT-val').textContent = (+$('sigmaT').value).toFixed(2);
+  $('C0-val').textContent = $('C0').value;
+  $('NE-val').textContent = $('NE').value;
+  $('pL-val').textContent = (+$('pL').value).toFixed(2);
+  $('iters-val').textContent = $('iters').value;
+  $('speed-val').textContent = $('speed').value;
+  speed = +$('speed').value;
+  $('step-total').textContent = $('iters').value;
+}
+
+document.querySelectorAll('input[type=range]').forEach(el => {
+  el.addEventListener('input', () => {
+    syncSliderLabels();
+    if (el.id !== 'speed' && !playing) doReset();
+  });
+});
+
+function doReset() {
+  sim = new Sim(getCfg());
+  $('mc-card').style.display = 'none';
+  setStatus('');
+  render();
+}
+
+function doPlay() {
+  if (sim.step >= +$('iters').value) doReset();
+  playing = true;
+  setStatus('running');
+  $('btn-play').textContent = '⏸ 暂停';
+  lastTickTs = performance.now();
+  requestAnimationFrame(loop);
+}
+function doPause() {
+  playing = false;
+  setStatus('paused');
+  $('btn-play').textContent = '▶ 继续';
+}
+$('btn-play').onclick = () => playing ? doPause() : doPlay();
+$('btn-step').onclick = () => {
+  if (playing) doPause();
+  if (sim.step < +$('iters').value) {
+    sim.tick();
+    render();
+  }
+};
+$('btn-reset').onclick = () => { playing = false; $('btn-play').textContent = '▶ 开始'; doReset(); };
+$('btn-fast').onclick = () => {
+  playing = false;
+  $('btn-play').textContent = '▶ 重新开始';
+  const total = +$('iters').value;
+  while (sim.step < total) sim.tick();
+  setStatus('done');
+  render();
+};
+
+function loop(ts) {
+  if (!playing) return;
+  const total = +$('iters').value;
+  // FPS
+  frameCount++;
+  if (ts - lastFpsTs > 500) {
+    fps = Math.round(frameCount * 1000 / (ts - lastFpsTs));
+    $('fps-num').textContent = fps;
+    frameCount = 0; lastFpsTs = ts;
+  }
+
+  const interval = 1000 / speed;
+  while (ts - lastTickTs >= interval) {
+    if (sim.step >= total) {
+      playing = false;
+      setStatus('done');
+      $('btn-play').textContent = '▶ 重新开始';
+      render();
+      return;
+    }
+    sim.tick();
+    lastTickTs += interval;
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ============================================================
+//  渲染
+// ============================================================
+function render() {
+  renderWorld();
+  renderTalent();
+  renderHist();
+  renderScatter();
+  renderMetrics();
+  $('step-num').textContent = sim.step;
+  $('age-num').textContent = (20 + sim.step * 0.5).toFixed(1);
+}
+
+// 初始天赋直方图（与 canvas 上的 agent 配色一致）
+function renderTalent() {
+  const W = talentCv.width, H = talentCv.height;
+  tctx.fillStyle = '#06090d';
+  tctx.fillRect(0, 0, W, H);
+  const padL = 30, padB = 22, padT = 8, padR = 8;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+
+  const tal = sim.talent;
+  const N = tal.length;
+  const NB = 28;
+  const bins = new Int32Array(NB);
+  for (let i = 0; i < N; i++) {
+    const idx = Math.min(NB - 1, Math.max(0, Math.floor(tal[i] * NB)));
+    bins[idx]++;
+  }
+  let maxB = 1;
+  for (const b of bins) if (b > maxB) maxB = b;
+
+  // 实际均值/方差
+  let mean = 0;
+  for (let i = 0; i < N; i++) mean += tal[i];
+  mean /= N;
+  let varSum = 0;
+  for (let i = 0; i < N; i++) varSum += (tal[i] - mean) ** 2;
+  const std = Math.sqrt(varSum / N);
+
+  // 坐标轴
+  tctx.strokeStyle = '#2d3a4f';
+  tctx.lineWidth = 1;
+  tctx.beginPath();
+  tctx.moveTo(padL, padT); tctx.lineTo(padL, padT + plotH); tctx.lineTo(padL + plotW, padT + plotH);
+  tctx.stroke();
+
+  // 柱形（用与 agent 一致的白→黄→蓝渐变填色）
+  const bw = plotW / NB;
+  for (let i = 0; i < NB; i++) {
+    const t = (i + 0.5) / NB;
+    const [r, g, b] = talentColor(t, 1.0);  // 用最亮的版本
+    tctx.fillStyle = `rgb(${r},${g},${b})`;
+    const h = bins[i] / maxB * plotH;
+    tctx.fillRect(padL + i * bw + 0.5, padT + plotH - h, bw - 1, h);
+  }
+
+  // 高斯参考曲线（用配置的 μ_T, σ_T）
+  const muCfg = sim.cfg.muT, sigmaCfg = sim.cfg.sigmaT;
+  tctx.strokeStyle = 'rgba(239,83,80,0.85)';
+  tctx.lineWidth = 1.5;
+  tctx.beginPath();
+  for (let i = 0; i <= 200; i++) {
+    const x = i / 200;
+    const pdf = 1 / (sigmaCfg * Math.sqrt(2 * Math.PI)) * Math.exp(-((x - muCfg) ** 2) / (2 * sigmaCfg ** 2));
+    // 把 pdf 折算成 bin 计数比例
+    const expected = pdf * (1 / NB) * N;
+    const px = padL + x * plotW;
+    const py = padT + plotH - expected / maxB * plotH;
+    if (i === 0) tctx.moveTo(px, py); else tctx.lineTo(px, py);
+  }
+  tctx.stroke();
+
+  // 均值竖线
+  tctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  tctx.setLineDash([4, 3]);
+  tctx.lineWidth = 1;
+  const xm = padL + mean * plotW;
+  tctx.beginPath(); tctx.moveTo(xm, padT); tctx.lineTo(xm, padT + plotH); tctx.stroke();
+  // ±σ 竖线
+  tctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  for (const dx of [-std, std]) {
+    const x = padL + (mean + dx) * plotW;
+    if (x > padL && x < padL + plotW) {
+      tctx.beginPath(); tctx.moveTo(x, padT); tctx.lineTo(x, padT + plotH); tctx.stroke();
+    }
+  }
+  tctx.setLineDash([]);
+
+  // 标签
+  tctx.fillStyle = '#8b98a5';
+  tctx.font = `${10 * devicePixelRatio}px monospace`;
+  tctx.textAlign = 'left';
+  tctx.fillText(`N=${N}`, padL + 4, padT + 12);
+  tctx.textAlign = 'right';
+  tctx.fillText(`实测 μ=${mean.toFixed(3)}  σ=${std.toFixed(3)}`, padL + plotW, padT + 12);
+  tctx.textAlign = 'left';
+  tctx.fillText('T=0', padL, padT + plotH + 14);
+  tctx.textAlign = 'right';
+  tctx.fillText('T=1', padL + plotW, padT + plotH + 14);
+}
+
+// 三段渐变：白(T=0) → 黄(T=0.5) → 蓝(T=1)
+// 三色都是高亮度，在黑底上对比强烈、肉眼区分清晰
+function talentColor(t, lc) {
+  const W = [245, 245, 245];   // 白
+  const Y = [255, 215, 30];    // 暖黄
+  const B = [70, 165, 255];    // 亮蓝
+  let r, g, b;
+  if (t < 0.5) {
+    const k = t * 2;
+    r = W[0] + (Y[0] - W[0]) * k;
+    g = W[1] + (Y[1] - W[1]) * k;
+    b = W[2] + (Y[2] - W[2]) * k;
+  } else {
+    const k = (t - 0.5) * 2;
+    r = Y[0] + (B[0] - Y[0]) * k;
+    g = Y[1] + (B[1] - Y[1]) * k;
+    b = Y[2] + (B[2] - Y[2]) * k;
+  }
+  // 资本 → 亮度系数：破产暗、致富亮，但保持最低可见度
+  const f = 0.45 + lc * 0.55;
+  return [Math.round(r * f), Math.round(g * f), Math.round(b * f)];
+}
+
+function renderWorld() {
+  const W = worldCv.width, H = worldCv.height;
+  wctx.fillStyle = '#06090d';
+  wctx.fillRect(0, 0, W, H);
+  // grid 缩放因子
+  const sx = W / WORLD, sy = H / WORLD;
+
+  // 事件先画（小，半透明）
+  for (let j = 0; j < sim.cfg.NE; j++) {
+    wctx.fillStyle = sim.ekind[j] === 1 ? 'rgba(102,187,106,0.7)' : 'rgba(239,83,80,0.7)';
+    wctx.beginPath();
+    wctx.arc(sim.ex[j] * sx, sim.ey[j] * sy, 2.5, 0, Math.PI * 2);
+    wctx.fill();
+  }
+
+  // agent：颜色 = talent 渐变（白→黄→蓝），亮度 = log(capital)
+  const C0 = sim.cfg.C0;
+  let bestI = sim.bestIdx();
+  let mtI = sim.mostTalentedIdx();
+  for (let i = 0; i < sim.cfg.N; i++) {
+    const t = sim.talent[i];
+    const c = sim.capital[i];
+    // log capital -> 0~1
+    const lc = Math.max(0, Math.min(1, (Math.log2(c / C0) + 4) / 14));  // -4 .. 10 stops -> 0..1
+    const r = Math.max(2, 2 + lc * 5);
+    const [cr, cg, cb] = talentColor(t, lc);
+    wctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+    // 正方形：以 (ax,ay) 为中心，边长 2r
+    wctx.fillRect(sim.ax[i] * sx - r, sim.ay[i] * sy - r, r * 2, r * 2);
+  }
+
+  // 高亮最佳者（橙）和最有天赋者（青描边）
+  if (sim.cfg.N > 0) {
+    wctx.strokeStyle = '#ffa726';
+    wctx.lineWidth = 2.5;
+    wctx.beginPath();
+    wctx.arc(sim.ax[bestI] * sx, sim.ay[bestI] * sy, 9, 0, Math.PI * 2);
+    wctx.stroke();
+
+    wctx.strokeStyle = '#26c6da';
+    wctx.lineWidth = 1.8;
+    wctx.beginPath();
+    wctx.arc(sim.ax[mtI] * sx, sim.ay[mtI] * sy, 7, 0, Math.PI * 2);
+    wctx.stroke();
+  }
+}
+
+function renderMetrics() {
+  const N = sim.cfg.N;
+  const C0 = sim.cfg.C0;
+  const cap = sim.capital;
+  const tal = sim.talent;
+  const bi = sim.bestIdx();
+  const mti = sim.mostTalentedIdx();
+  $('m-best-t').textContent = tal[bi].toFixed(3);
+  $('m-best-c').textContent = formatCap(cap[bi]);
+  $('m-mt-t').textContent = tal[mti].toFixed(3);
+  $('m-mt-c').textContent = formatCap(cap[mti]);
+
+  // 80-20 分位
+  const sorted = Array.from(cap).sort((a, b) => b - a);
+  const sum = sorted.reduce((a, b) => a + b, 0);
+  const top20 = Math.max(1, Math.round(N * 0.2));
+  const top20sum = sorted.slice(0, top20).reduce((a, b) => a + b, 0);
+  $('m-pareto').textContent = sum > 0 ? (top20sum / sum * 100).toFixed(1) + '%' : '—';
+  $('m-median').textContent = sorted[Math.floor(N / 2)].toFixed(2);
+
+  let broke = 0, rich = 0;
+  for (let i = 0; i < N; i++) {
+    if (cap[i] < 1) broke++;
+    if (cap[i] > 100) rich++;
+  }
+  $('m-broke').textContent = broke;
+  $('m-rich').textContent = rich;
+}
+
+function formatCap(c) {
+  if (c >= 10000) return c.toExponential(1);
+  if (c >= 100) return c.toFixed(0);
+  if (c >= 1) return c.toFixed(1);
+  return c.toExponential(1);
+}
+
+// 资本分布直方图（log-x）
+function renderHist() {
+  const W = histCv.width, H = histCv.height;
+  hctx.fillStyle = '#06090d';
+  hctx.fillRect(0, 0, W, H);
+  const cap = sim.capital;
+  const n = cap.length;
+  // bins on log scale
+  const xMin = Math.max(0.001, Math.min(...cap.filter(c => c > 0)));
+  const xMax = Math.max(...cap, 1);
+  const logLo = Math.log10(xMin), logHi = Math.log10(xMax);
+  const NB = 30;
+  const bins = new Int32Array(NB);
+  for (let i = 0; i < n; i++) {
+    const c = cap[i];
+    if (c <= 0) continue;
+    const idx = Math.min(NB - 1, Math.max(0, Math.floor((Math.log10(c) - logLo) / (logHi - logLo) * NB)));
+    bins[idx]++;
+  }
+  // log-y
+  let maxB = 1;
+  for (let i = 0; i < NB; i++) if (bins[i] > maxB) maxB = bins[i];
+  const padL = 36, padB = 22, padT = 6, padR = 6;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+
+  // axes
+  hctx.strokeStyle = '#2d3a4f';
+  hctx.lineWidth = 1;
+  hctx.beginPath();
+  hctx.moveTo(padL, padT); hctx.lineTo(padL, padT + plotH); hctx.lineTo(padL + plotW, padT + plotH);
+  hctx.stroke();
+
+  // 选一个"漂亮"的 Y 轴顶（向上取整到 5 / 10 / 25 / 50 ...）
+  function niceTop(x) {
+    if (x <= 5) return 5;
+    if (x <= 10) return 10;
+    if (x <= 25) return 25;
+    if (x <= 50) return 50;
+    if (x <= 100) return 100;
+    if (x <= 250) return 250;
+    if (x <= 500) return 500;
+    return Math.ceil(x / 100) * 100;
+  }
+  const yTop = niceTop(maxB);
+
+  // bars（线性高度 = 实际人数）
+  const bw = plotW / NB;
+  hctx.fillStyle = '#4fc3f7';
+  for (let i = 0; i < NB; i++) {
+    const v = bins[i];
+    if (v === 0) continue;
+    const h = v / yTop * plotH;
+    hctx.fillRect(padL + i * bw + 1, padT + plotH - h, bw - 2, h);
+  }
+
+  // labels
+  hctx.fillStyle = '#8b98a5';
+  hctx.font = `${10 * devicePixelRatio}px monospace`;
+
+  // Y 轴：线性刻度（4 等分）
+  hctx.textAlign = 'right';
+  hctx.strokeStyle = '#2d3a4f';
+  for (let k = 0; k <= 4; k++) {
+    const yv = yTop * k / 4;
+    const ypos = padT + plotH - k / 4 * plotH;
+    hctx.fillText(String(Math.round(yv)), padL - 5, ypos + 3);
+    hctx.beginPath();
+    hctx.moveTo(padL - 3, ypos);
+    hctx.lineTo(padL, ypos);
+    hctx.stroke();
+  }
+
+  // X 轴：log 刻度（10^k）
+  hctx.textAlign = 'center';
+  const kLo = Math.ceil(logLo);
+  const kHi = Math.floor(logHi);
+  for (let k = kLo; k <= kHi; k++) {
+    const xv = Math.pow(10, k);
+    const xpos = padL + (Math.log10(xv) - logLo) / (logHi - logLo) * plotW;
+    hctx.fillText(formatCap(xv), xpos, padT + plotH + 14);
+    hctx.beginPath();
+    hctx.moveTo(xpos, padT + plotH);
+    hctx.lineTo(xpos, padT + plotH + 3);
+    hctx.stroke();
+  }
+  hctx.textAlign = 'left';
+  hctx.fillStyle = '#5a6a80';
+  hctx.fillText('C (log) →', padL, padT + plotH + 14);
+  hctx.textAlign = 'right';
+  hctx.fillText('人数', padL - 5, padT + 10);
+}
+
+// talent vs capital 散点
+function renderScatter() {
+  const W = scatCv.width, H = scatCv.height;
+  sctx.fillStyle = '#06090d';
+  sctx.fillRect(0, 0, W, H);
+  const padL = 38, padB = 24, padT = 8, padR = 8;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+
+  const cap = sim.capital;
+  const tal = sim.talent;
+  const N = cap.length;
+  let cMin = Infinity, cMax = -Infinity;
+  for (let i = 0; i < N; i++) {
+    if (cap[i] > 0) {
+      if (cap[i] < cMin) cMin = cap[i];
+      if (cap[i] > cMax) cMax = cap[i];
+    }
+  }
+  cMin = Math.max(cMin, 1e-3);
+  cMax = Math.max(cMax, 1);
+  const logLo = Math.log10(cMin), logHi = Math.log10(cMax);
+
+  // axes
+  sctx.strokeStyle = '#2d3a4f';
+  sctx.lineWidth = 1;
+  sctx.beginPath();
+  sctx.moveTo(padL, padT); sctx.lineTo(padL, padT + plotH); sctx.lineTo(padL + plotW, padT + plotH);
+  sctx.stroke();
+
+  // baseline at C=C0
+  const C0 = sim.cfg.C0;
+  if (C0 > cMin && C0 < cMax) {
+    const yc = padT + plotH - (Math.log10(C0) - logLo) / (logHi - logLo) * plotH;
+    sctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    sctx.setLineDash([4, 4]);
+    sctx.beginPath(); sctx.moveTo(padL, yc); sctx.lineTo(padL + plotW, yc); sctx.stroke();
+    sctx.setLineDash([]);
+  }
+  // mean talent line
+  const muT = sim.cfg.muT;
+  const xm = padL + muT * plotW;
+  sctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  sctx.setLineDash([4, 4]);
+  sctx.beginPath(); sctx.moveTo(xm, padT); sctx.lineTo(xm, padT + plotH); sctx.stroke();
+  sctx.setLineDash([]);
+
+  // dots
+  for (let i = 0; i < N; i++) {
+    const c = cap[i];
+    if (c <= 0) continue;
+    const x = padL + tal[i] * plotW;
+    const y = padT + plotH - (Math.log10(c) - logLo) / (logHi - logLo) * plotH;
+    sctx.fillStyle = 'rgba(79,195,247,0.55)';
+    sctx.beginPath(); sctx.arc(x, y, 2.5, 0, Math.PI * 2); sctx.fill();
+  }
+
+  // 高亮最佳与最有天赋
+  const bi = sim.bestIdx(), mti = sim.mostTalentedIdx();
+  const drawHL = (idx, color) => {
+    const c = Math.max(cap[idx], cMin);
+    const x = padL + tal[idx] * plotW;
+    const y = padT + plotH - (Math.log10(c) - logLo) / (logHi - logLo) * plotH;
+    sctx.strokeStyle = color; sctx.lineWidth = 2;
+    sctx.beginPath(); sctx.arc(x, y, 6, 0, Math.PI * 2); sctx.stroke();
+  };
+  drawHL(bi, '#ffa726');
+  drawHL(mti, '#26c6da');
+
+  // labels
+  sctx.fillStyle = '#8b98a5';
+  sctx.font = `${10 * devicePixelRatio}px monospace`;
+  sctx.textAlign = 'right';
+  sctx.fillText(formatCap(cMax), padL - 4, padT + 10);
+  sctx.fillText(formatCap(cMin), padL - 4, padT + plotH);
+  sctx.textAlign = 'left';
+  sctx.fillText('T=0', padL, padT + plotH + 14);
+  sctx.textAlign = 'right';
+  sctx.fillText('T=1', padL + plotW, padT + plotH + 14);
+}
+
+// ============================================================
+//  蒙特卡洛 100 runs
+// ============================================================
+$('btn-mc').onclick = async () => {
+  $('btn-mc').disabled = true;
+  $('btn-mc').textContent = '运行中...';
+  setStatus('running');
+  const tBest = [];
+  const cBest = [];
+  const nRuns = 100;
+  const baseCfg = getCfg();
+  for (let r = 0; r < nRuns; r++) {
+    const cfg = { ...baseCfg, seed: 20260504 + r };
+    const s = new Sim(cfg);
+    while (s.step < cfg.iters) s.tick();
+    const bi = s.bestIdx();
+    tBest.push(s.talent[bi]);
+    cBest.push(s.capital[bi]);
+    if (r % 5 === 0) {
+      $('btn-mc').textContent = `运行中 ${r}/${nRuns}`;
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+  // 统计
+  const mu = tBest.reduce((a, b) => a + b, 0) / nRuns;
+  const sigma = Math.sqrt(tBest.reduce((a, b) => a + (b - mu) ** 2, 0) / nRuns);
+  const fracHi = tBest.filter(t => t > 0.8).length / nRuns;
+  $('mc-card').style.display = 'block';
+  $('mc-mu').textContent = mu.toFixed(3);
+  $('mc-sigma').textContent = sigma.toFixed(3);
+  $('mc-frac').textContent = (fracHi * 100).toFixed(1) + '%';
+  // 直方图
+  drawMCHist(tBest, mu, sigma);
+  $('btn-mc').disabled = false;
+  $('btn-mc').textContent = '蒙特卡洛 100 次';
+  setStatus('done');
+};
+
+function drawMCHist(tBest, mu, sigma) {
+  const W = mcCv.width, H = mcCv.height;
+  mctx.fillStyle = '#06090d'; mctx.fillRect(0, 0, W, H);
+  const padL = 30, padB = 20, padT = 6, padR = 6;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const NB = 25;
+  const bins = new Int32Array(NB);
+  for (const t of tBest) {
+    const idx = Math.min(NB - 1, Math.max(0, Math.floor(t * NB)));
+    bins[idx]++;
+  }
+  let maxB = 1;
+  for (const b of bins) if (b > maxB) maxB = b;
+
+  // axes
+  mctx.strokeStyle = '#2d3a4f';
+  mctx.lineWidth = 1;
+  mctx.beginPath();
+  mctx.moveTo(padL, padT); mctx.lineTo(padL, padT + plotH); mctx.lineTo(padL + plotW, padT + plotH);
+  mctx.stroke();
+
+  // bars
+  const bw = plotW / NB;
+  mctx.fillStyle = '#4fc3f7';
+  for (let i = 0; i < NB; i++) {
+    const h = bins[i] / maxB * plotH;
+    mctx.fillRect(padL + i * bw + 1, padT + plotH - h, bw - 2, h);
+  }
+
+  // 高斯拟合曲线
+  mctx.strokeStyle = '#ef5350';
+  mctx.lineWidth = 2;
+  mctx.beginPath();
+  for (let i = 0; i <= 100; i++) {
+    const x = i / 100;
+    const pdf = 1 / (sigma * Math.sqrt(2 * Math.PI)) * Math.exp(-((x - mu) ** 2) / (2 * sigma ** 2));
+    const px = padL + x * plotW;
+    // pdf 折算为 bin 计数
+    const expected = pdf * (1 / NB) * tBest.length;
+    const py = padT + plotH - expected / maxB * plotH;
+    if (i === 0) mctx.moveTo(px, py); else mctx.lineTo(px, py);
+  }
+  mctx.stroke();
+
+  // 群体均值线
+  mctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  mctx.setLineDash([3, 3]);
+  const xm = padL + sim.cfg.muT * plotW;
+  mctx.beginPath(); mctx.moveTo(xm, padT); mctx.lineTo(xm, padT + plotH); mctx.stroke();
+  mctx.setLineDash([]);
+
+  mctx.fillStyle = '#8b98a5';
+  mctx.font = `${10 * devicePixelRatio}px monospace`;
+  mctx.textAlign = 'left';
+  mctx.fillText('T_best 分布', padL + 2, padT + 10);
+  mctx.textAlign = 'right';
+  mctx.fillText(`μ=${mu.toFixed(3)} σ=${sigma.toFixed(3)}`, padL + plotW, padT + 10);
+  mctx.textAlign = 'left';
+  mctx.fillText('0', padL, padT + plotH + 14);
+  mctx.textAlign = 'right';
+  mctx.fillText('1', padL + plotW, padT + plotH + 14);
+}
+
+// ============================================================
+//  初始化
+// ============================================================
+syncSliderLabels();
+resizeCharts();
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "n_runs": 100,
+  "mean_talent_best": 0.6673069835708384,
+  "std_talent_best": 0.0885419226310308,
+  "frac_high_talent_in_best": 0.06,
+  "pt0_mean": 0.3116718711200904,
+  "aggregated_loglog_slope": -2.0911143733533075,
+  "aggregated_loglog_xmin": 40.0,
+  "hill_estimator_xmin1000": {
+    "alpha": 2.337571560378768,
+    "pdf_slope": -2.337571560378768,
+    "ccdf_slope": -1.337571560378768,
+    "x_min": 1000.0,
+    "n_tail": 245
+  },
+  "best_capital_top10": [
+    327680.0,
+    81920.0,
+    40960.0,
+    40960.0,
+    20480.0,
+    20480.0,
+    20480.0,
+    20480.0,
+    20480.0,
+    10240.0
+  ]
+}

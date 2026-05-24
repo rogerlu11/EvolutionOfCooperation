@@ -1,0 +1,24 @@
+{
+  "top20_capital_share": 0.8513794839317322,
+  "power_law_slope_loglog_fit": -1.8477998379587295,
+  "power_law_xmin_loglog_fit": 40.0,
+  "hill_estimator": {
+    "alpha": 2.490784875585262,
+    "pdf_slope": -2.490784875585262,
+    "ccdf_slope": -1.4907848755852622,
+    "x_min": 80.0,
+    "n_tail": 62
+  },
+  "best_agent": {
+    "best_idx": 898,
+    "best_talent": 0.5786916759979581,
+    "best_capital": 10240.0,
+    "max_talent": 0.9238297732725389,
+    "capital_of_max_talent": 1.25
+  },
+  "pt0_fraction_T_gt_0p7_with_C_gt_C0": 0.3103448275862069,
+  "mean_lucky": 1.548,
+  "mean_unlucky": 1.493,
+  "max_lucky": 12,
+  "max_unlucky": 13
+}

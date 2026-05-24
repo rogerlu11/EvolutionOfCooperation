@@ -1,0 +1,26 @@
+# Talent vs Luck — default configuration
+# 与论文 §2.2 一致
+
+world:
+  size: 201            # 201 x 201 patches
+  periodic: true       # 周期边界（环面）
+
+population:
+  N: 1000
+  talent_mean: 0.6
+  talent_std: 0.1
+  talent_clip: [0.0, 1.0]
+  initial_capital: 10.0
+
+events:
+  N_E: 500
+  lucky_ratio: 0.5
+  step_size: 2         # 每步随机游走距离
+  intersect_radius: 1  # agent 半径
+
+simulation:
+  iterations: 80       # 40 年 × 每年 2 步
+
+runs:
+  monte_carlo: 100
+  seed: 20260504
